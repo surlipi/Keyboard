@@ -1,8 +1,15 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "surlipi",
+  "main": "src/index.js",
   "compatibility_date": "2026-12-01",
-  "assets": {
-    "directory": "./public"
+  "r2_buckets": [
+    {
+      "binding": "SUR_BUCKET",
+      "bucket_name": "surlipi"
+    }
+  ],
+  "vars": {
+    "TOKEN_SECRET": "surlipi-r2-protected-key-2026"
   }
 }

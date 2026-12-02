@@ -1,4 +1,39 @@
-<!DOCTYPE html>
+const FILE_PREFIX = "File/";
+const TOKEN_TTL_MS = 2 * 60 * 1000; // ২ মিনিট মেয়াদী টোকেন
+
+function toHex(buffer) {
+  return Array.from(new Uint8Array(buffer))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+async function signToken(secret, exp, key) {
+  const enc = new TextEncoder();
+  const cryptoKey = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const sig = await crypto.subtle.sign("HMAC", cryptoKey, enc.encode(`${exp}:${key}`));
+  return toHex(sig);
+}
+
+async function getLatestR2File(bucket) {
+  const listed = await bucket.list({ prefix: FILE_PREFIX });
+  const files = (listed.objects || []).filter((obj) => obj.size > 0);
+  if (files.length === 0) return null;
+  files.sort((a, b) => new Date(b.uploaded) - new Date(a.uploaded));
+  return files[0];
+}
+
+function formatMB(bytes) {
+  return (bytes / (1024 * 1024)).toFixed(1).replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[d]);
+}
+
+function renderLandingHtml({ token, exp, fileSizeMB, hasFile }) {
+  return `<!DOCTYPE html>
 <html lang="bn">
 <head>
   <meta charset="UTF-8" />
@@ -130,15 +165,15 @@
         কোনো বাড়তি সফটওয়্যার ছাড়াই ইউনিকোড, ক্লাসিক ও বাংলিশ মোডে দ্রুত বাংলা লিখুন।
       </p>
       <div class="actions">
-        <button id="dlBtn" class="btn-primary" type="button">
-          ⬇ সুরলিপি ডাউনলোড করুন
+        <button id="dlBtn" class="btn-primary" type="button" ${hasFile ? "" : "disabled"}>
+          ${hasFile ? "⬇ সুরলিপি ডাউনলোড করুন" : "ফাইল প্রস্তুত হচ্ছে..."}
         </button>
         <div id="progWrap" class="progress-wrap">
           <div id="progBar" class="progress-bar"></div>
         </div>
         <div id="dlStatus" class="status-text"></div>
       </div>
-      <div class="meta">উইন্ডোজ ১০ / ১১ · ৭৫.৫ মেগাবাইট</div>
+      <div class="meta">উইন্ডোজ ১০ / ১১ · ${fileSizeMB} মেগাবাইট</div>
     </section>
 
     <section class="grid">
@@ -182,9 +217,8 @@
 
   <script>
     (function () {
-      // আপনার আর-দুই (R2) পাবলিক ঠিকানাটি এখানে বসান (যেমন "pub-xxxxxxxx.r2.dev")
-      const R2_HOST = "YOUR-R2-PUBLIC-ID.r2.dev";
-      const FILE_PATH = ["File", "surlipi_pkg"].join("/");
+      const TOKEN = ${JSON.stringify(token)};
+      const EXP = ${JSON.stringify(String(exp))};
 
       const btn = document.getElementById("dlBtn");
       const progWrap = document.getElementById("progWrap");
@@ -192,19 +226,21 @@
       const statusEl = document.getElementById("dlStatus");
 
       btn.addEventListener("click", async function () {
-        if (R2_HOST.includes("YOUR-R2-PUBLIC-ID")) {
-          statusEl.textContent = "ডাউনলোড লিংক এখনো যুক্ত করা হয়নি।";
-          return;
-        }
-
         btn.disabled = true;
         progWrap.style.display = "block";
         progBar.style.width = "0%";
         statusEl.textContent = "ডাউনলোড শুরু হচ্ছে...";
 
         try {
-          const endpoint = "https://" + R2_HOST + "/" + FILE_PATH;
-          const res = await fetch(endpoint, { mode: "cors", cache: "no-store" });
+          const res = await fetch("/dl?t=" + encodeURIComponent(TOKEN) + "&exp=" + encodeURIComponent(EXP), {
+            cache: "no-store",
+            credentials: "same-origin",
+          });
+          if (res.status === 403 || res.status === 401) {
+            statusEl.textContent = "সেশন মেয়াদ শেষ, পেজ রিফ্রেশ হচ্ছে...";
+            setTimeout(() => location.reload(), 900);
+            return;
+          }
           if (!res.ok) throw new Error("HTTP " + res.status);
 
           const total = Number(res.headers.get("content-length") || 0);
@@ -221,8 +257,6 @@
               const pct = Math.round((received / total) * 100);
               progBar.style.width = pct + "%";
               statusEl.textContent = "ডাউনলোড হচ্ছে: " + pct + "%";
-            } else {
-              statusEl.textContent = "ডাউনলোড হচ্ছে: " + (received / (1024 * 1024)).toFixed(1) + " মেগাবাইট";
             }
           }
 
@@ -247,4 +281,67 @@
     })();
   </script>
 </body>
-</html>
+</html>`;
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const secret = env.TOKEN_SECRET || "surlipi-fallback-secret-2026";
+
+    if (url.pathname === "/" || url.pathname === "") {
+      const latest = await getLatestR2File(env.SUR_BUCKET);
+      const exp = Date.now() + TOKEN_TTL_MS;
+      const token = latest ? await signToken(secret, exp, latest.key) : "";
+      const html = renderLandingHtml({
+        token,
+        exp,
+        fileSizeMB: latest ? formatMB(latest.size) : "৭৫.৫",
+        hasFile: Boolean(latest),
+      });
+      return new Response(html, {
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "no-store",
+        },
+      });
+    }
+
+    if (url.pathname === "/dl") {
+      const referer = request.headers.get("Referer") || "";
+      if (!referer.startsWith(url.origin)) {
+        return Response.redirect(url.origin, 302);
+      }
+
+      const token = url.searchParams.get("t") || "";
+      const exp = Number(url.searchParams.get("exp") || 0);
+      if (!token || !exp || Date.now() > exp) {
+        return new Response("Expired", { status: 403 });
+      }
+
+      const latest = await getLatestR2File(env.SUR_BUCKET);
+      if (!latest) {
+        return new Response("Not found", { status: 404 });
+      }
+
+      const expected = await signToken(secret, exp, latest.key);
+      if (token !== expected) {
+        return new Response("Forbidden", { status: 403 });
+      }
+
+      const object = await env.SUR_BUCKET.get(latest.key);
+      if (!object) {
+        return new Response("Not found", { status: 404 });
+      }
+
+      const headers = new Headers();
+      headers.set("Content-Type", "application/octet-stream");
+      headers.set("Content-Length", String(object.size));
+      headers.set("Cache-Control", "no-store");
+
+      return new Response(object.body, { headers });
+    }
+
+    return Response.redirect(url.origin, 302);
+  },
+};
