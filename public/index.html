@@ -26,6 +26,7 @@
       color: var(--text);
       min-height: 100vh;
       line-height: 1.6;
+      user-select: none;
     }
     .wrap { max-width: 1060px; margin: 0 auto; padding: 36px 20px 64px; }
     header {
@@ -56,17 +57,29 @@
     }
     h1 span { color: var(--cyan); }
     .sub { font-size: 19px; color: var(--muted); margin-bottom: 32px; }
-    .actions { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; }
+    .actions { display: flex; flex-direction: column; align-items: center; gap: 14px; }
     .btn-primary {
-      display: inline-flex; align-items: center; gap: 10px;
-      padding: 15px 34px; border-radius: 14px;
+      display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+      padding: 15px 36px; border-radius: 14px; border: none; cursor: pointer;
+      font-family: inherit;
       background: linear-gradient(135deg, #0284c7, #29b6f6);
-      color: #fff; text-decoration: none; font-size: 19px; font-weight: 700;
+      color: #fff; font-size: 19px; font-weight: 700;
       box-shadow: 0 12px 34px rgba(41, 182, 246, 0.35);
-      transition: transform 0.18s ease, box-shadow 0.18s ease;
+      transition: transform 0.18s ease, box-shadow 0.18s ease, opacity 0.18s ease;
     }
-    .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 16px 40px rgba(41, 182, 246, 0.5); }
-    .meta { margin-top: 14px; font-size: 14px; color: var(--muted); }
+    .btn-primary:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 16px 40px rgba(41, 182, 246, 0.5); }
+    .btn-primary:disabled { opacity: 0.72; cursor: wait; }
+    .progress-wrap {
+      display: none; width: 320px; background: rgba(15, 23, 42, 0.9);
+      border: 1px solid var(--border); border-radius: 999px; overflow: hidden; height: 10px;
+    }
+    .progress-bar {
+      width: 0%; height: 100%;
+      background: linear-gradient(90deg, var(--cyan), var(--green));
+      transition: width 0.12s linear;
+    }
+    .status-text { font-size: 14px; color: var(--cyan); min-height: 20px; }
+    .meta { margin-top: 6px; font-size: 14px; color: var(--muted); }
     .grid {
       display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
       gap: 18px; margin-bottom: 48px;
@@ -86,7 +99,7 @@
     footer { text-align: center; margin-top: 48px; font-size: 14px; color: var(--muted); }
   </style>
 </head>
-<body>
+<body oncontextmenu="return false;">
   <div class="wrap">
     <header>
       <div class="brand">সুরলিপি · Surlipi</div>
@@ -100,10 +113,13 @@
         আলাদা কোনো সফটওয়্যার বা লগইন ছাড়াই ইউনিকোড, ক্লাসিক ও বাংলিশ মোডে দ্রুত বাংলা লিখুন—সাথে ৫,১৩,০০০+ শব্দের লাইভ সাজেশন ও স্মার্ট ভয়েস টাইপিং।
       </p>
       <div class="actions">
-        <!-- আপনার R2 Public URL বা GitHub Release URL এখানে বসান -->
-        <a class="btn-primary" href="https://github.com/surlipi/Keyboard/releases/latest/download/Surlipi_Setup.exe">
-          <span>⬇ সুরলিপি ডাউনলোড করুন</span>
-        </a>
+        <button id="dlBtn" class="btn-primary" type="button">
+          ⬇ সুরলিপি ডাউনলোড করুন
+        </button>
+        <div id="progWrap" class="progress-wrap">
+          <div id="progBar" class="progress-bar"></div>
+        </div>
+        <div id="dlStatus" class="status-text"></div>
       </div>
       <div class="meta">Windows 10 / 11 (64-bit) · Surlipi_Setup.exe (৭৫.৫ MB)</div>
     </section>
@@ -146,5 +162,72 @@
 
     <footer>© সুরলিপি (Surlipi)</footer>
   </div>
+
+  <script>
+    (function () {
+      // আপনার R2 বাকেটের Public Development URL-এর অংশটি এখানে বসিয়ে দিন (যেমন "pub-xxxxxxxx.r2.dev")
+      const R2_HOST = "YOUR-R2-PUBLIC-ID.r2.dev";
+      const FILE_PATH = ["File", "Surlipi_Setup.exe"].join("/");
+
+      const btn = document.getElementById("dlBtn");
+      const progWrap = document.getElementById("progWrap");
+      const progBar = document.getElementById("progBar");
+      const statusEl = document.getElementById("dlStatus");
+
+      btn.addEventListener("click", async function () {
+        if (R2_HOST.includes("YOUR-R2-PUBLIC-ID")) {
+          statusEl.textContent = "দয়া করে R2 Public URL সেট করুন।";
+          return;
+        }
+
+        btn.disabled = true;
+        progWrap.style.display = "block";
+        progBar.style.width = "0%";
+        statusEl.textContent = "ডাউনলোড শুরু হচ্ছে...";
+
+        try {
+          const endpoint = "https://" + R2_HOST + "/" + FILE_PATH;
+          const res = await fetch(endpoint, { mode: "cors", cache: "no-store" });
+          if (!res.ok) throw new Error("HTTP " + res.status);
+
+          const total = Number(res.headers.get("content-length") || 0);
+          const reader = res.body.getReader();
+          const chunks = [];
+          let received = 0;
+
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            chunks.push(value);
+            received += value.length;
+            if (total > 0) {
+              const pct = Math.round((received / total) * 100);
+              progBar.style.width = pct + "%";
+              statusEl.textContent = "ডাউনলোড হচ্ছে: " + pct + "%";
+            } else {
+              statusEl.textContent = "ডাউনলোড হচ্ছে: " + (received / (1024 * 1024)).toFixed(1) + " MB";
+            }
+          }
+
+          const blob = new Blob(chunks, { type: "application/octet-stream" });
+          const blobUrl = URL.createObjectURL(blob);
+          const tempLink = document.createElement("a");
+          tempLink.href = blobUrl;
+          tempLink.download = "Surlipi_Setup.exe";
+          document.body.appendChild(tempLink);
+          tempLink.click();
+          tempLink.remove();
+          setTimeout(() => URL.revokeObjectURL(blobUrl), 2000);
+
+          progBar.style.width = "100%";
+          statusEl.textContent = "ডাউনলোড সম্পন্ন ✓";
+        } catch (err) {
+          statusEl.textContent = "ডাউনলোড ব্যর্থ হয়েছে (R2 CORS ও Public Access পরীক্ষা করুন)।";
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    })();
+  </script>
 </body>
 </html>
