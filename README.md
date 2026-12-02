@@ -4,6 +4,16 @@
 
 ---
 
+## ডাউনলোড ও ডিপ্লয়
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/surlipi/Keyboard)
+
+> আপনার Cloudflare Worker ডিপ্লয় করার পর পাওয়া `*.workers.dev` লিংকটি নিচে বসিয়ে দিলে সরাসরি GitHub ও ল্যান্ডিং পেজ থেকে ডাউনলোড করা যাবে:
+> - **ল্যান্ডিং পেজ:** `https://surlipi-download.YOUR-SUBDOMAIN.workers.dev/`
+> - **ডাইরেক্ট ডাউনলোড (শুধু GitHub / ল্যান্ডিং পেজ থেকে):** `https://surlipi-download.YOUR-SUBDOMAIN.workers.dev/download`
+
+---
+
 ## মূল সুবিধাসমূহ
 
 - **তিনটি মোড একসাথে:** বারে এক ক্লিকেই **ইউনিকোড**, **ক্লাসিক** ও **বাংলিশ** মোডে লেখার সুবিধা।
