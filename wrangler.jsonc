@@ -1,12 +1,8 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "surlipi-download",
-  "main": "src/index.js",
+  "name": "surlipi",
   "compatibility_date": "2026-12-01",
-  "r2_buckets": [
-    {
-      "binding": "SUR_BUCKET",
-      "bucket_name": "surlipi"
-    }
-  ]
+  "assets": {
+    "directory": "./public"
+  }
 }

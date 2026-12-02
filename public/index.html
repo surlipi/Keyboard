@@ -1,7 +1,4 @@
-const GITHUB_REPO = "https://github.com/surlipi/Keyboard";
-const FILE_KEY = "File/Surlipi_Setup.exe";
-
-const LANDING_HTML = `<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="bn">
 <head>
   <meta charset="UTF-8" />
@@ -93,7 +90,7 @@ const LANDING_HTML = `<!DOCTYPE html>
   <div class="wrap">
     <header>
       <div class="brand">সুরলিপি · Surlipi</div>
-      <a class="gh-link" href="${GITHUB_REPO}" target="_blank" rel="noopener">GitHub রিপোজিটরি →</a>
+      <a class="gh-link" href="https://github.com/surlipi/Keyboard" target="_blank" rel="noopener">GitHub রিপোজিটরি →</a>
     </header>
 
     <section class="hero">
@@ -103,7 +100,8 @@ const LANDING_HTML = `<!DOCTYPE html>
         আলাদা কোনো সফটওয়্যার বা লগইন ছাড়াই ইউনিকোড, ক্লাসিক ও বাংলিশ মোডে দ্রুত বাংলা লিখুন—সাথে ৫,১৩,০০০+ শব্দের লাইভ সাজেশন ও স্মার্ট ভয়েস টাইপিং।
       </p>
       <div class="actions">
-        <a class="btn-primary" href="/download">
+        <!-- আপনার R2 Public URL বা GitHub Release URL এখানে বসান -->
+        <a class="btn-primary" href="https://github.com/surlipi/Keyboard/releases/latest/download/Surlipi_Setup.exe">
           <span>⬇ সুরলিপি ডাউনলোড করুন</span>
         </a>
       </div>
@@ -146,49 +144,7 @@ const LANDING_HTML = `<!DOCTYPE html>
       </ol>
     </section>
 
-    <footer>© সুরলিপি (Surlipi) · নিরাপদ ডাউনলোড সিস্টেম</footer>
+    <footer>© সুরলিপি (Surlipi)</footer>
   </div>
 </body>
-</html>`;
-
-export default {
-  async fetch(request, env) {
-    const url = new URL(request.url);
-
-    if (url.pathname === "/" || url.pathname === "") {
-      return new Response(LANDING_HTML, {
-        headers: {
-          "Content-Type": "text/html; charset=utf-8",
-          "Cache-Control": "public, max-age=300",
-        },
-      });
-    }
-
-    if (url.pathname !== "/download") {
-      return Response.redirect(url.origin, 302);
-    }
-
-    const referer = request.headers.get("Referer") || "";
-    const allowed =
-      referer.startsWith(url.origin) ||
-      referer.startsWith("https://github.com/");
-
-    // অন্য কোনো ওয়েবসাইট বা ডাইরেক্ট কপি-পেস্ট করা লিংক হলে ল্যান্ডিং পেজে পাঠিয়ে দেবে
-    if (!allowed) {
-      return Response.redirect(url.origin, 302);
-    }
-
-    const object = await env.SUR_BUCKET.get(FILE_KEY);
-    if (!object) {
-      return new Response("File not found", { status: 404 });
-    }
-
-    const headers = new Headers();
-    object.writeHttpMetadata(headers);
-    headers.set("etag", object.httpEtag);
-    headers.set("Content-Disposition", 'attachment; filename="Surlipi_Setup.exe"');
-    headers.set("Cache-Control", "no-store");
-
-    return new Response(object.body, { headers });
-  },
-};
+</html>
